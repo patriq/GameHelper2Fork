@@ -56,7 +56,9 @@ public static class PerformanceProfiler
             }
 
             ImGui.SetNextWindowSize(new Vector2(700, 500), ImGuiCond.FirstUseEver);
-            if (ImGui.Begin("Performance Profiler", ref Core.GHSettings.ShowPerfProfiler, ImGuiWindowFlags.MenuBar))
+            var isExpanded = ImGui.Begin("Performance Profiler", ref Core.GHSettings.ShowPerfProfiler, ImGuiWindowFlags.MenuBar);
+            ClickableTransparentOverlay.Overlay.RegisterInteractiveRect(ImGui.GetWindowPos(), ImGui.GetWindowSize());
+            if (isExpanded)
             {
                 if (ImGui.BeginMenuBar())
                 {

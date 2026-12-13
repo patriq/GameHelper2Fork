@@ -176,7 +176,9 @@ namespace Radar
                 ImGui.SetNextWindowPos(this.popUpPos, ImGuiCond.Appearing);
                 ImGui.SetNextWindowSize(new Vector2(400), ImGuiCond.Appearing);
                 var title = text.Title("icon_picker.window", "Icon Picker (Double click to select an item)", "RadarIconPicker");
-                if (ImGui.Begin(title, ref this.showPopUp, PopUpFlags))
+                var isExpanded = ImGui.Begin(title, ref this.showPopUp, PopUpFlags);
+                ClickableTransparentOverlay.Overlay.RegisterInteractiveRect(ImGui.GetWindowPos(), ImGui.GetWindowSize());
+                if (isExpanded)
                 {
                     if (ImGui.IsWindowHovered() && ImGui.GetIO().MouseDoubleClicked[0])
                     {

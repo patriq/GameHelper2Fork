@@ -86,7 +86,9 @@ public static class MemoryReadDiagnostics
             }
 
             ImGui.SetNextWindowSize(new Vector2(900, 500), ImGuiCond.FirstUseEver);
-            if (ImGui.Begin("Memory Read Diagnostics", ref Core.GHSettings.ShowMemoryDiagnostics, ImGuiWindowFlags.MenuBar))
+            var isExpanded = ImGui.Begin("Memory Read Diagnostics", ref Core.GHSettings.ShowMemoryDiagnostics, ImGuiWindowFlags.MenuBar);
+            ClickableTransparentOverlay.Overlay.RegisterInteractiveRect(ImGui.GetWindowPos(), ImGui.GetWindowSize());
+            if (isExpanded)
             {
                 RefreshRowsThrottled();
 

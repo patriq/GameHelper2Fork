@@ -12,7 +12,6 @@ namespace GameHelper.Utils
     using System.Threading.Tasks;
     using GameOffsets.Natives;
     using Microsoft.Win32.SafeHandles;
-    using ProcessMemoryUtilities.Managed;
     using ProcessMemoryUtilities.Native;
 
     /// <summary>
@@ -84,7 +83,7 @@ namespace GameHelper.Utils
             // Only a genuine read failure on a plausible address warrants a console error;
             // an out-of-range address is silently skipped (historical behaviour). Both cases
             // are still captured by the diagnostics window via TryReadMemory.
-            if (!this.IsInvalid && IsValidAddress(address))
+            if (!this.IsInvalid && IsValidAddress(address) && NativeWrapper.LastError != 0xE)
             {
                 Console.WriteLine("ERROR: Failed To Read the Memory (T)" +
                                   $" due to Error Number: 0x{NativeWrapper.LastError:X} on " +
@@ -216,7 +215,7 @@ namespace GameHelper.Utils
                 // window but keep the console clean, matching TryReadMemory (audit: torn-read noise).
                 var expectedBytes = (long)nsize * Marshal.SizeOf<T>();
                 if (!NativeWrapper.ReadProcessMemoryArray(this.handle, address, buffer, out var numBytesRead) ||
-                    numBytesRead.ToInt64() < expectedBytes)
+                    numBytesRead < expectedBytes)
                 {
                     RecordDiagnosticFailure($"{typeof(T).Name}[]", address);
                     return Array.Empty<T>();

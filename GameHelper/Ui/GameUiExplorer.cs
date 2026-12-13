@@ -97,7 +97,9 @@ namespace GameHelper.Ui
                 }
 
                 Parents.UpdateAllParentsParallel();
-                if (ImGui.Begin("Game UiExplorer", ref Core.GHSettings.ShowGameUiExplorer))
+                var isExpanded = ImGui.Begin("Game UiExplorer", ref Core.GHSettings.ShowGameUiExplorer);
+                ClickableTransparentOverlay.Overlay.RegisterInteractiveRect(ImGui.GetWindowPos(), ImGui.GetWindowSize());
+                if (isExpanded)
                 {
                     if (ImGui.TreeNode("NOTES"))
                     {

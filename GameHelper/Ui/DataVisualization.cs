@@ -39,7 +39,9 @@ namespace GameHelper.Ui
                     continue;
                 }
 
-                if (ImGui.Begin("Data Visualization", ref Core.GHSettings.ShowDataVisualization))
+                var isExpanded = ImGui.Begin("Data Visualization", ref Core.GHSettings.ShowDataVisualization);
+                ClickableTransparentOverlay.Overlay.RegisterInteractiveRect(ImGui.GetWindowPos(), ImGui.GetWindowSize());
+                if (isExpanded)
                 {
                     if (ImGui.CollapsingHeader("Settings"))
                     {

@@ -23,8 +23,11 @@ namespace GameHelper
         ///     Initializes a new instance of the <see cref="GameOverlay" /> class.
         /// </summary>
         internal GameOverlay(string windowTitle)
-            : base(windowTitle, true, 3840, 2160)
+            : base(windowTitle, true, 1920, 1080, 0, 0)
         {
+            this.IsInteractivePredicate = () => SettingsWindow.IsVisible;
+            this.ShouldShowPredicate = () => Core.Process.Foreground;
+            this.TargetWindowHandleProvider = () => Core.Process.PoeX11Window;
             CoroutineHandler.Start(this.UpdateOverlayBounds(), priority: int.MaxValue);
             SettingsWindow.InitializeCoroutines();
             PerformanceStats.InitializeCoroutines();

@@ -140,6 +140,7 @@ namespace PreloadAlert
             else
             {
                 ImGui.Begin(windowName, ImGuiWindowFlags.NoSavedSettings);
+                ClickableTransparentOverlay.Overlay.RegisterInteractiveRect(ImGui.GetWindowPos(), ImGui.GetWindowSize());
                 ImGui.TextColored(new Vector4(.86f, .71f, .36f, 1), this.PluginText.T("window.edit_background_color", "Edit Background Color: "));
                 ImGui.SameLine();
                 ImGui.ColorEdit4(

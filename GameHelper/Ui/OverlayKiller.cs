@@ -43,6 +43,7 @@ namespace GameHelper.Ui
 
                 ImGui.SetNextWindowSize(Size);
                 ImGui.Begin(L.Title("overlay_killer.title", "Player Vs Player (PVP) Detected", "PvpDetected"));
+                ClickableTransparentOverlay.Overlay.RegisterInteractiveRect(ImGui.GetWindowPos(), ImGui.GetWindowSize());
                 ImGui.TextWrapped(
                     L.F(
                         "overlay_killer.message",

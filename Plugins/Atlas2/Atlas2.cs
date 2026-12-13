@@ -361,8 +361,7 @@
         {
             var inventoryPanel = InventoryPanel();
 
-            var isGameHelperForeground = Process.GetCurrentProcess().MainWindowHandle == GetForegroundWindow();
-            if (!Core.Process.Foreground && !isGameHelperForeground)
+            if (!Core.Process.Foreground)
                 return;
 
             var player = Core.States.InGameStateObject.CurrentAreaInstance.Player;
@@ -1581,9 +1580,6 @@
                 Settings.GroupNameInput = string.Empty;
             }
         }
-
-        [DllImport("user32.dll")]
-        private static extern nint GetForegroundWindow();
 
     }
 }

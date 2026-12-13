@@ -135,7 +135,9 @@ namespace GameHelper.Ui
 
                 OccludeRects.Clear();
                 ImGui.SetNextWindowSize(new Vector2(720, 640), ImGuiCond.FirstUseEver);
-                if (ImGui.Begin("OffsetHelper (OH)", ref Core.GHSettings.ShowOffsetHelper))
+                var isExpanded = ImGui.Begin("OffsetHelper (OH)", ref Core.GHSettings.ShowOffsetHelper);
+                ClickableTransparentOverlay.Overlay.RegisterInteractiveRect(ImGui.GetWindowPos(), ImGui.GetWindowSize());
+                if (isExpanded)
                 {
                     RecordOcclusion();
                     DrawToolbar();
@@ -1560,15 +1562,14 @@ namespace GameHelper.Ui
                 try
                 {
                     var baseAddr = Core.Process.Address;
-                    var mainModule = Core.Process.Information?.MainModule;
-                    if (baseAddr == IntPtr.Zero || mainModule == null)
+                    var procSize = Core.Process.ImageSize;
+                    if (baseAddr == IntPtr.Zero || procSize <= 0)
                     {
                         selfTestSummary = "game not attached";
                         selfTestColor = Grey;
                         return;
                     }
 
-                    var procSize = mainModule.ModuleMemorySize;
                     var offsets = PatternFinder.Find(Core.Process.Handle, baseAddr, procSize);
                     var per = new Dictionary<string, string>(StringComparer.Ordinal);
                     var unchanged = 0;

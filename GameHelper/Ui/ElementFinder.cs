@@ -203,7 +203,9 @@ namespace GameHelper.Ui
                     continue;
                 }
 
-                if (ImGui.Begin("Element Finder", ref Core.GHSettings.ShowElementFinder))
+                var isExpanded = ImGui.Begin("Element Finder", ref Core.GHSettings.ShowElementFinder);
+                ClickableTransparentOverlay.Overlay.RegisterInteractiveRect(ImGui.GetWindowPos(), ImGui.GetWindowSize());
+                if (isExpanded)
                 {
                     // Root address input.
                     ImGui.AlignTextToFramePadding();

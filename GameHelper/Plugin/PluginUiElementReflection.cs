@@ -82,7 +82,7 @@ namespace GameHelper.Plugin
             try
             {
                 moduleStart = Core.Process.Address.ToInt64();
-                moduleSize = Core.Process.Information?.MainModule?.ModuleMemorySize ?? 0;
+                moduleSize = Core.Process.ImageSize;
             }
             catch
             {

@@ -129,11 +129,79 @@ namespace GameHelper.Utils
 
             if (Core.Process.Address != IntPtr.Zero)
             {
-                sendingMessage = Task.Run(() => SendMessage(Core.Process.Information.MainWindowHandle, 0x101, (int)key, 0));
-                return true;
+                if (TryMapVkToLinuxKeyCode(key, out ushort linuxCode))
+                {
+                    sendingMessage = Task.Run(() =>
+                    {
+                        LinuxUInputKeyboard.KeyPress(linuxCode);
+                        return IntPtr.Zero;
+                    });
+                    return true;
+                }
             }
 
             return false;
+        }
+
+        private static bool TryMapVkToLinuxKeyCode(VK key, out ushort linuxCode)
+        {
+            // Linux evdev keycodes from <linux/input-event-codes.h>
+            int vk = (int)key;
+            if (vk >= 0x31 && vk <= 0x39)
+            {
+                linuxCode = (ushort)(vk - 0x31 + 2); // KEY_1 (2) .. KEY_9 (10)
+                return true;
+            }
+
+            if (vk >= 0x70 && vk <= 0x79)
+            {
+                linuxCode = (ushort)(vk - 0x70 + 59); // KEY_F1 (59) .. KEY_F10 (68)
+                return true;
+            }
+
+            linuxCode = key switch
+            {
+                VK.KEY_0 => 11,
+                VK.F11 => 87,
+                VK.F12 => 88,
+                VK.BACK => 14,
+                VK.TAB => 15,
+                VK.RETURN => 28,
+                VK.ESCAPE => 1,
+                VK.SPACE => 57,
+                VK.SHIFT => 42,
+                VK.CONTROL => 29,
+                VK.MENU => 56,
+                VK.KEY_Q => 16,
+                VK.KEY_W => 17,
+                VK.KEY_E => 18,
+                VK.KEY_R => 19,
+                VK.KEY_T => 20,
+                VK.KEY_Y => 21,
+                VK.KEY_U => 22,
+                VK.KEY_I => 23,
+                VK.KEY_O => 24,
+                VK.KEY_P => 25,
+                VK.KEY_A => 30,
+                VK.KEY_S => 31,
+                VK.KEY_D => 32,
+                VK.KEY_F => 33,
+                VK.KEY_G => 34,
+                VK.KEY_H => 35,
+                VK.KEY_J => 36,
+                VK.KEY_K => 37,
+                VK.KEY_L => 38,
+                VK.KEY_Z => 44,
+                VK.KEY_X => 45,
+                VK.KEY_C => 46,
+                VK.KEY_V => 47,
+                VK.KEY_B => 48,
+                VK.KEY_N => 49,
+                VK.KEY_M => 50,
+                _ => 0
+            };
+
+            return linuxCode != 0;
         }
 
         /// <summary>
@@ -142,44 +210,18 @@ namespace GameHelper.Utils
         /// <param name="processId">process Id whos tcp connection to kill.</param>
         public static void KillTCPConnectionForProcess(uint processId)
         {
-            MibTcprowOwnerPid[] table;
-            var afInet = 2;
-            var buffSize = 0;
-            var ret = GetExtendedTcpTable(IntPtr.Zero, ref buffSize, true, afInet, TcpTableClass.TcpTableOwnerPidAll);
-            var buffTable = Marshal.AllocHGlobal(buffSize);
+            // Requires CAP_NET_ADMIN on `ss` (e.g. `sudo setcap cap_net_admin=eip /usr/bin/ss`).
             try
             {
-                ret = GetExtendedTcpTable(buffTable, ref buffSize, true, afInet, TcpTableClass.TcpTableOwnerPidAll);
-                if (ret != 0)
+                using var proc = Process.Start(new ProcessStartInfo
                 {
-                    return;
-                }
-
-                var tab = Marshal.PtrToStructure<MibTcptableOwnerPid>(buffTable);
-                var rowPtr = (IntPtr)((long)buffTable + Marshal.SizeOf(tab.DwNumEntries));
-                table = new MibTcprowOwnerPid[tab.DwNumEntries];
-                for (var i = 0; i < tab.DwNumEntries; i++)
-                {
-                    var tcpRow = Marshal.PtrToStructure<MibTcprowOwnerPid>(rowPtr);
-                    table[i] = tcpRow;
-                    rowPtr = (IntPtr)((long)rowPtr + Marshal.SizeOf(tcpRow));
-                }
+                    FileName = "ss",
+                    Arguments = "-K dport = 6112 or dport = 20481",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
             }
-            finally
-            {
-                Marshal.FreeHGlobal(buffTable);
-            }
-
-            // Kill Path Connection
-            var pathConnection = table.FirstOrDefault(t => t.OwningPid == processId);
-            if (!EqualityComparer<MibTcprowOwnerPid>.Default.Equals(pathConnection, default))
-            {
-                pathConnection.State = 12;
-                var ptr = Marshal.AllocCoTaskMem(Marshal.SizeOf(pathConnection));
-                Marshal.StructureToPtr(pathConnection, ptr, false);
-                _ = SetTcpEntry(ptr);
-                Marshal.FreeCoTaskMem(ptr);
-            }
+            catch { }
         }
 
         [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = false)]

@@ -29,6 +29,11 @@ namespace GameHelper.Settings
         private static Vector4 color = new(1f, 1f, 0f, 1f);
         private static bool isOverlayRunningLocal = true;
         private static bool isSettingsWindowVisible = true;
+
+        /// <summary>
+        ///     Gets a value indicating whether the settings window is currently visible.
+        /// </summary>
+        internal static bool IsVisible => isSettingsWindowVisible;
         private const string GeneralPageId = "core:general";
         private const string PluginManagerPageId = "core:plugins";
         private static string selectedSettingsPage = PluginManagerPageId;
@@ -859,9 +864,11 @@ namespace GameHelper.Settings
                     ref Core.GHSettings.DisableEntityProcessingInTownOrHideout);
                 ImGui.Checkbox(L.Label("settings.misc.hide_overlay_on_start", "Hide overlay settings upon start", "HideSettingWindowOnStart"), ref Core.GHSettings.HideSettingWindowOnStart);
                 ImGui.Checkbox(L.Label("settings.misc.close_when_game_exit", "Close GameHelper when Game Exit", "CloseWhenGameExit"), ref Core.GHSettings.CloseWhenGameExit);
-                if (ImGui.Checkbox(L.Label("settings.misc.vsync", "V-Sync", "VSync"), ref Core.Overlay.VSync))
+                var vsync = Core.Overlay.VSync;
+                if (ImGui.Checkbox(L.Label("settings.misc.vsync", "V-Sync", "VSync"), ref vsync))
                 {
-                    Core.GHSettings.Vsync = Core.Overlay.VSync;
+                    Core.Overlay.VSync = vsync;
+                    Core.GHSettings.Vsync = vsync;
                 }
 
                 ImGui.BeginDisabled(Core.Overlay.VSync);
@@ -1045,6 +1052,7 @@ namespace GameHelper.Settings
                     $"{L.F("settings.window.title", "Game Overlay Settings [ {0} ]", Core.GetVersion())}###GameOverlaySettings",
                     ref isOverlayRunningLocal,
                     ImGuiWindowFlags.MenuBar);
+                Overlay.RegisterInteractiveRect(ImGui.GetWindowPos(), ImGui.GetWindowSize());
 
                 if (DrawTitleBarHideButton())
                 {

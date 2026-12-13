@@ -1327,7 +1327,7 @@ namespace GameHelper.Ui
             try
             {
                 var b = Core.Process.Address.ToInt64();
-                var size = Core.Process.Information?.MainModule?.ModuleMemorySize ?? 0;
+                var size = Core.Process.ImageSize;
                 if (b > 0 && size > 0)
                 {
                     moduleBase = b;

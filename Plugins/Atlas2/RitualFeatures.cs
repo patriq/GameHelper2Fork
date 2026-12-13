@@ -63,8 +63,8 @@ namespace Atlas2
             handlePid = pid;
         }
 
-        [DllImport("kernel32.dll")]
-        private static extern bool CloseHandle(IntPtr handle);
+        private static bool CloseHandle(IntPtr handle) =>
+            ProcessMemoryUtilities.Managed.NativeWrapper.CloseHandle(handle);
         private string L(string key, string fallback) => PluginText.T(key, fallback);
         private GameHelper.Localization.PluginLocalization Loc => PluginText;
 

@@ -53,7 +53,9 @@ namespace GameHelper.Ui
 
                 var skillTreeNodes = Core.States.InGameStateObject.GameUi.SkillTreeNodesUiElements;
                 ImGui.SetNextWindowSize(size, ImGuiCond.FirstUseEver);
-                if (ImGui.Begin("Krangled Passive Detector", ref Core.GHSettings.ShowKrangledPassiveDetector))
+                var isExpanded = ImGui.Begin("Krangled Passive Detector", ref Core.GHSettings.ShowKrangledPassiveDetector);
+                ClickableTransparentOverlay.Overlay.RegisterInteractiveRect(ImGui.GetWindowPos(), ImGui.GetWindowSize());
+                if (isExpanded)
                 {
                     if (ImGui.BeginPopup("KrangledPassiveDetectorPopUp"))
                     {

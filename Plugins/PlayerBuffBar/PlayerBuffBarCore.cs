@@ -1466,11 +1466,7 @@
 
         /// <summary>PoE or GameHelper overlay/settings focused â€” not e.g. Discord.</summary>
         private static bool IsGameOrOverlayForeground() =>
-            Core.Process.Foreground ||
-            Process.GetCurrentProcess().MainWindowHandle == GetForegroundWindow();
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr GetForegroundWindow();
+            Core.Process.Foreground;
 
         private sealed class BuffDisplayEntry
         {
