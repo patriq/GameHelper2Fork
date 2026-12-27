@@ -55,8 +55,8 @@ namespace LootValue
         /// <summary>Price source: <see cref="PoeNinjaPriceFetcher.SourcePoeNinja"/> or <see cref="PoeNinjaPriceFetcher.SourcePoe2Scout"/>.</summary>
         public int PriceSource = PoeNinjaPriceFetcher.SourcePoe2Scout;
 
-        /// <summary>PoE2 league name for price lookups.</summary>
-        public string League = "Forbidden Rites";
+        /// <summary>PoE2 league name for price lookups. Empty follows the current character's league.</summary>
+        public string League = string.Empty;
 
         /// <summary>Version marker for one-time default-league migrations.</summary>
         public int? LeagueMigrationVersion;
@@ -72,6 +72,18 @@ namespace LootValue
 
         /// <summary>Value (in Exalted) at/above which a label is drawn in the highlight color.</summary>
         public float HighlightMinEx = 10f;
+
+        /// <summary>List valuable ground items at the left screen edge, each with an arrow towards the item.</summary>
+        public bool ShowValuableList = true;
+
+        /// <summary>Minimum value (in Exalted) for a ground item to be listed.</summary>
+        public float ValuableListMinEx = 10f;
+
+        /// <summary>Top of the valuable item list, in percent of the screen height.</summary>
+        public float ValuableListTopPercent = 30f;
+
+        /// <summary>Font size (pixels) of the valuable item list; the top value tiers are drawn slightly larger.</summary>
+        public float ValuableListFontSize = 24f;
 
         /// <summary>Reveal unidentified uniques by name (resolved from their icon art).</summary>
         public bool RevealUnidentifiedUniques = true;

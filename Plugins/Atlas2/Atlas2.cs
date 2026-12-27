@@ -7,6 +7,7 @@
     using GameHelper.RemoteObjects.UiElement;
     using GameHelper.Utils;
     using GameOffsets.Natives;
+    using GameOffsets.Objects.UiElement;
     using ImGuiNET;
     using Newtonsoft.Json;
     using System;
@@ -33,6 +34,12 @@
         private const int ChannelLines = 1;
         private const int ChannelDots = 2;
         private const int ChannelLabels = 3;
+
+        // GameUi > world map > map window > content > enemy army grid.
+        private static readonly int[] MissionEnemyGridPath = [23, 20, 1, 25];
+
+        // Pointer in GameUi to the Conqueror army panel. Its child index changes between sessions.
+        private const int TroopSetupPanelOffset = 0xA10;
 
         private string SettingPathname => Path.Join(DllDirectory, "config", "settings.txt");
         private string NewGroupName = string.Empty;
@@ -85,6 +92,8 @@
             public string Type;             // "normal" or "unique"
             public List<string> Tags;       // e.g. "lineage", "arbiter"
             public bool Drawable;
+            public bool IsPlayerHideout;
+            public string HideoutReward;    // empty until the game has rendered the hideout node
         }
         private readonly List<NodeData> nodeCache = new();
         private int cacheFrameCounter = int.MaxValue;   // force refresh on first frame
@@ -128,6 +137,13 @@
                 var defaults = new Atlas2Settings();
                 Settings.MapGroups = defaults.MapGroups;
                 Settings.CategorySettingsVersion = defaults.CategorySettingsVersion;
+            }
+
+            // Add built-in groups introduced after this config was saved, keeping the user's own edits.
+            foreach (var group in new Atlas2Settings().MapGroups)
+            {
+                if (!Settings.MapGroups.Any(existing => existing.BuiltInKey == group.BuiltInKey))
+                    Settings.MapGroups.Add(group);
             }
 
             if (Settings.RitualRewardWeightsVersion.GetValueOrDefault() < 3)
@@ -372,6 +388,9 @@
 
             var atlasUi = Core.States.InGameStateObject.GameUi.Atlas;
             if (atlasUi.Address == IntPtr.Zero || !atlasUi.IsVisible)
+                return;
+
+            if (IsMissionWindowOpen() || IsTroopSetupOpen())
                 return;
 
             // The GameHelper Data Visualization entry GameUi.Atlas already resolves the atlas
@@ -757,6 +776,15 @@
                 if (string.IsNullOrWhiteSpace(mapName) && hasGraphIdentity)
                     mapName = $"Unknown Map [{map.Index}]";
 
+                var contentDisplay = map.GetContentDisplayNames(includeUnmapped: false).ToList();
+                var contentDisplayAll = map.GetContentDisplayNames(includeUnmapped: true).ToList();
+                if (map.PlayerHideout != null)
+                {
+                    mapName = NormalizeName($"Hideout: {map.PlayerHideout.Reward}");
+                    contentDisplay.Add(map.PlayerHideout.Modifiers);
+                    contentDisplayAll.Add(map.PlayerHideout.Modifiers);
+                }
+
                 nodeCache.Add(new NodeData
                 {
                     Index = map.Index,
@@ -769,8 +797,8 @@
                     State = ToAtlasNodeState(map.State),
                     BadgeCount = map.BadgeCount,
                     RawContents = map.ContentNames.ToList(),
-                    ContentDisplay = map.GetContentDisplayNames(includeUnmapped: false).ToList(),
-                    ContentDisplayAll = map.GetContentDisplayNames(includeUnmapped: true).ToList(),
+                    ContentDisplay = contentDisplay,
+                    ContentDisplayAll = contentDisplayAll,
                     ContentIcons = map.Badges.Concat<object>(map.Effects)
                         .Select(content => content switch
                         {
@@ -782,6 +810,8 @@
                     Type = map.Type ?? "normal",
                     Tags = map.Tags.ToList(),
                     Drawable = drawable,
+                    IsPlayerHideout = map.IsPlayerHideout,
+                    HideoutReward = map.PlayerHideout?.Reward ?? string.Empty,
                 });
             }
             cachedAtlasCount = atlasCount;
@@ -1291,6 +1321,28 @@
             return Core.States.InGameStateObject.GameUi.RightPanel.IsVisible;
         }
 
+        /// <summary>
+        ///     Checks for the enemy army grid that the map window of a Conqueror mission shows.
+        /// </summary>
+        private static bool IsMissionWindowOpen()
+        {
+            var address = Core.States.InGameStateObject.GameUi.Address;
+            foreach (var index in MissionEnemyGridPath)
+            {
+                address = Read<UiElement>(address).GetChildAddress(index);
+                if (!IsShown(address))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private static bool IsTroopSetupOpen() =>
+            IsShown(Read<IntPtr>(Core.States.InGameStateObject.GameUi.Address + TroopSetupPanelOffset));
+
+        private static bool IsShown(IntPtr element) =>
+            element != IntPtr.Zero && UiElementBaseFuncs.IsVisibleChecker(Read<UiElement>(element).Flags);
+
         private static void CategorizeContents(IEnumerable<string> raws,
             Dictionary<string, ContentInfo> tagMap,
             Dictionary<string, ContentInfo> plainMap,
@@ -1363,9 +1415,16 @@
             bool Enabled(string label) => category.BuiltInTargets.TryGetValue(label, out var enabled) && enabled;
             bool Named() => category.BuiltInTargets.Any(target => target.Value
                 && NormalizeName(target.Key).Equals(mapName, StringComparison.OrdinalIgnoreCase));
+            // Rewards can carry a quantity, so match on part of the text. "Add map" entries work as extra rewards.
+            bool Rewarded() => category.BuiltInTargets.Where(target => target.Value).Select(target => target.Key)
+                .Concat(category.Maps)
+                .Any(reward => !string.IsNullOrWhiteSpace(reward)
+                    && node.HideoutReward.Contains(NormalizeName(reward), StringComparison.OrdinalIgnoreCase));
 
             return category.BuiltInKey switch
             {
+                "player_hideout_reward" => Rewarded(),
+                "player_hideout" => Enabled("All player hideouts") && node.IsPlayerHideout,
                 "search" => Enabled("Current search query") && searchActive && matchesSearch,
                 "corrupted_nexus" => Enabled("Corrupted Nexus content") && IsCorruptedNexus(node),
                 "grand_mirror" => Enabled("Grand Mirror content") && HasAtlasContent(node, "Grand Mirror"),

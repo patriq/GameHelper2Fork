@@ -38,6 +38,8 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         private static readonly int[] WorldMapPanelChildPath = { 23, 0 };
         private static readonly int[] LargeMapViewportChildPath = { 6, 0 };
         private static readonly int[] MiniMapViewportChildPath = { 6, 1 };
+        private static readonly int[] ControllerLargeMapViewportChildPath = { 2, 1 };
+        private static readonly int[] ControllerMiniMapViewportChildPath = { 2, 2 };
         private static readonly int[] PassiveSkillTreeNodesChildPath = { 25, 2 };
         private static readonly int[] Act1PanelChildPath = { 23, 0, 0 };
         private static readonly int[] Act2PanelChildPath = { 23, 0, 1 };
@@ -55,7 +57,9 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         private static readonly int[] TempleConsoleChildPath = { 68, 0 };
         private const int AtlasMapCacheRefreshFrames = 20;
         // PoE 1.0: node fields are read directly off the node element (POE2Radar v0.19.1).
+        // +0x2D0 is the tooltip std::wstring; the game fills it only while the node is rendered.
         // +0x320 is the WorldAreas row; its +0x00 points at the UTF-16 map id ("MapXxx").
+        private const int AtlasNodeTooltipOffset = 0x2D0;
         private const int AtlasNodeWorldAreaOffset = 0x320;
         private const int AtlasNodeGridPositionOffset = 0x348;
         private const int AtlasNodeBiomeIdOffset = 0x356;
@@ -77,22 +81,22 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         // reverse engineering (dfb52db through afecda4), based on live-memory inspection and
         // Ghidra analysis. Keep the behavioral notes with the offsets when updating them.
         // The node container owns a flat vector of {unknown, source grid, target grid} connection edges.
-        // Steam 1.0 uses 0x5F8, the Standalone client 0x5F0 and the earlier 1.0 layout 0x5E8 (POE2Radar v0.20.2).
-        private static readonly int[] AtlasNodeConnectionsVectorOffsets = [0x5F8, 0x5F0, 0x5E8];
+        // Verified on the Standalone client of 2026-12-24; list other client layouts after it when they differ.
+        private static readonly int[] AtlasNodeConnectionsVectorOffsets = [0x648];
         private const long AtlasNodeMaxConnectionBytes = 200000L * 20;
         private const int AtlasNodeContentNameOffset = 0x278;
 
-        // +0x388 is the separate vector<u32> content-token store. It contains alternating
+        // +0x390 is the separate vector<u32> content-token store. It contains alternating
         // {stat-row id, value} entries; expose them in the legacy packed form expected by
         // AtlasMapNode (value*64 in the high word, stat id in the low word).
-        private const int AtlasNodeContentVecOffset = 0x388;
+        private const int AtlasNodeContentVecOffset = 0x390;
 
-        // Unlike culled UI badge children, +0x368/+0x370 is a persistent sorted vector<u8> of
+        // Unlike culled UI badge children, +0x3A8/+0x3B0 is a persistent sorted vector<u8> of
         // EndgameMapContent row indices. AtlasMapNodeWidget's constructor fills it from server
         // chunk cell-state, so it survives fog, off-screen culling, and sea nodes. The public id
-        // is row + 100. This vector does not contain the +0x350 token content.
-        private const int AtlasNodeBadgeVecBeginOffset = 0x368;
-        private const int AtlasNodeBadgeVecEndOffset = 0x370;
+        // is row + 100. This vector does not contain the +0x390 token content.
+        private const int AtlasNodeBadgeVecBeginOffset = 0x3A8;
+        private const int AtlasNodeBadgeVecEndOffset = 0x3B0;
         private const int AtlasNodeBadgeRowToContentId = 100;
         private const int AtlasNodeBadgeContentIdOffset = 0x170;
         private const int UiElementBaseFlagsOffset = 0x168;
@@ -108,10 +112,9 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         // Rows are 0=Breach, 1=Forest, 2=Ocean/ship, 3=Tower. Its grid coordinate identifies the
         // 16x16 chunk a logbook will reveal; those fogged nodes are already materialized and have
         // maps assigned, which is why Atlas2 can preview their nodes and leylines.
-        // PoE 0.5.5 shifted the EndgameRegionActionButton UiElement tail by -0x18.
-        private const int AtlasRegionButtonRowPtrOffset = 0x308;
-        private const int AtlasRegionButtonGridOffset = 0x318;
-        private const int AtlasRegionButtonRowIndexOffset = 0x320;
+        private const int AtlasRegionButtonRowPtrOffset = 0x310;
+        private const int AtlasRegionButtonGridOffset = 0x320;
+        private const int AtlasRegionButtonRowIndexOffset = 0x308;
         private const int AtlasOceanRegionButtonRow = 2;
         private const int AtlasNodeMaxContentChildren = 64;
         private const int AtlasNodeMaxContentTokens = 64;
@@ -121,6 +124,9 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         private readonly List<AtlasMapNode> atlasMaps = new();
         private readonly List<AtlasRegionButton> atlasOceanButtons = new();
         private readonly List<PlayerMarker> atlasMarkers = new();
+
+        // Keeps each hideout's details after its node leaves the screen and loses its tooltip.
+        private readonly Dictionary<StdTuple2D<int>, AtlasPlayerHideout> atlasPlayerHideouts = new();
         private int atlasMapCacheFrameCounter = int.MaxValue;
         private int cachedAtlasMapCount = -1;
         private IntPtr atlasCanvas;
@@ -511,6 +517,7 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             this.RightPanel.Address = IntPtr.Zero;
             this.ChatParent.Address = IntPtr.Zero;
             this.atlasMaps.Clear();
+            this.atlasPlayerHideouts.Clear();
             this.atlasMapCacheFrameCounter = int.MaxValue;
             this.cachedAtlasMapCount = -1;
             this.SkillTreeNodesUiElements.Clear();
@@ -522,9 +529,16 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             this.UpdateParentsCache();
             var reader = Core.Process.Handle;
             var data1 = reader.ReadMemory<ImportantUiElementsOffsets>(Core.GHSettings.IsTaiwanClient ? this.Address - 0x08 : this.Address);
+
+            // Both input modes share one GameUi pointer. The controller UI has no children under
+            // the KB/M map parent and keeps its map viewports under a different child.
+            Core.GHSettings.EnableControllerMode =
+                ResolveChildAddress(this.Address, MiniMapViewportChildPath) == IntPtr.Zero &&
+                ResolveChildAddress(this.Address, ControllerMiniMapViewportChildPath) != IntPtr.Zero;
             if (Core.GHSettings.EnableControllerMode)
             {
-                this.UpdateMapAddresses();
+                this.LargeMap.Address = ResolveChildAddress(this.Address, ControllerLargeMapViewportChildPath);
+                this.MiniMap.Address = ResolveChildAddress(this.Address, ControllerMiniMapViewportChildPath);
                 this.UpdateWorldMapPanelAddresses();
                 if (this.IsCoopMode())
                 {
@@ -542,7 +556,8 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             }
             else
             {
-                this.UpdateMapAddresses();
+                this.LargeMap.Address = ResolveChildAddress(this.Address, LargeMapViewportChildPath);
+                this.MiniMap.Address = ResolveChildAddress(this.Address, MiniMapViewportChildPath);
                 this.UpdateWorldMapPanelAddresses();
                 this.LeftPanel.Address = ValidUiElementOrZero(data1.LeftPanelPtr);
                 this.RightPanel.Address = ValidUiElementOrZero(data1.RightPanelPtr);
@@ -562,12 +577,6 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             this.GemcuttingPanel.Address = ResolveChildAddress(this.Address, GemcuttingPanelChildPath);
             this.SupportGemcuttingPanel.Address = ResolveChildAddress(this.Address, SupportGemcuttingPanelChildPath);
             this.UpdateAtlasMapData();
-        }
-
-        private void UpdateMapAddresses()
-        {
-            this.LargeMap.Address = ResolveChildAddress(this.Address, LargeMapViewportChildPath);
-            this.MiniMap.Address = ResolveChildAddress(this.Address, MiniMapViewportChildPath);
         }
 
         private void UpdateWorldMapPanelAddresses()
@@ -875,7 +884,24 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             return true;
         }
 
-        private static AtlasMapNode? ReadAtlasMapNode(
+        private AtlasPlayerHideout? ReadAtlasPlayerHideout(IntPtr nodeAddr, string mapId, StdTuple2D<int> gridPosition)
+        {
+            if (!AtlasPlayerHideout.IsPlayerHideoutId(mapId))
+            {
+                return null;
+            }
+
+            var reader = Core.Process.Handle;
+            if (reader.TryReadMemory<StdWString>(nodeAddr + AtlasNodeTooltipOffset, out var tooltip) &&
+                AtlasPlayerHideout.Parse(reader.ReadStdWString(tooltip)) is { } hideout)
+            {
+                this.atlasPlayerHideouts[gridPosition] = hideout;
+            }
+
+            return this.atlasPlayerHideouts.GetValueOrDefault(gridPosition);
+        }
+
+        private AtlasMapNode? ReadAtlasMapNode(
             int index,
             UiElementBase nodeUi,
             Dictionary<StdTuple2D<int>, List<StdTuple2D<int>>> connections)
@@ -932,7 +958,8 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
                 badgeAddresses,
                 contentTokens,
                 badgeContentIds,
-                connections.TryGetValue(gridPosition, out var connected) ? connected : []);
+                connections.TryGetValue(gridPosition, out var connected) ? connected : [],
+                this.ReadAtlasPlayerHideout(nodeAddr, mapId, gridPosition));
         }
 
         private static string BuildAtlasNodeLayoutReport(AtlasMapNode map)
@@ -943,6 +970,11 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
                               $"state={map.State} rawStatus=0x{map.RawStatus:X2}");
 
             var reader = Core.Process.Handle;
+            if (reader.TryReadMemory<StdWString>(map.Address + AtlasNodeTooltipOffset, out var tooltip))
+            {
+                result.AppendLine($"tooltip={reader.ReadStdWString(tooltip)}");
+            }
+
             AppendAtlasHexDump(result, "node", map.Address, 0x280, 0x110);
 
             if (reader.TryReadMemory<IntPtr>(map.Address + AtlasNodeWorldAreaOffset, out var worldArea) &&

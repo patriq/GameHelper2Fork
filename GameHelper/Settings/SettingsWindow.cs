@@ -424,6 +424,9 @@ namespace GameHelper.Settings
             ImGui.PopStyleColor();
             ImGui.InputText(L.Label("settings.status.party_leader_name", "Party Leader Name", "PartyLeaderName"), ref Core.GHSettings.LeaderName, 200);
 
+            ImGuiTheme.SectionHeader(L.T("settings.update.title", "Updates"));
+            UpdateNotification.DrawSettings();
+
             ImGuiTheme.SectionHeader(L.T("settings.language.title", "Language"));
             DrawUiLanguageWidget();
 
